@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ASTM C1609 — Synthetic FRC Properties Generator</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.9/babel.min.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/tailwindcss/2.2.19/tailwind.min.css" rel="stylesheet">
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+        table { border-collapse: collapse; }
+        th, td { white-space: nowrap; }
+        .bg-yellow-50 { background-color: #fffbeb; }
+        .bg-green-50 { background-color: #f0fdf4; }
+        .bg-purple-50 { background-color: #faf5ff; }
+        .bg-orange-50 { background-color: #fff7ed; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+    <script type="text/babel">
+        const { useState, useMemo } = React;
+
+        function mulberry32(a) {
+            return function () {
+                a |= 0; a = (a + 0x6d2b79f5) | 0;
+                var t = Math.imul(a ^ (a >>> 15), 1 | a);
+                t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+                return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+            };
+        }
+
+        function normalRandom(rng) {
+            let u1 = rng(), u2 = rng();
+            while (u1 === 0) u1 = rng();
+            return Math.sqrt(-2.0 * Math.log(u1)) * Math.cos(2.0 * Math.PI * u2);
+        }
+
+        function genTN(mean, std, min, max, rng) {
+            let val, att = 0;
+            do { val = mean + std * normalRandom(rng); att++; } while ((val < min || val > max) && att < 100);
+            return Math.max(min, Math.min(max, val));
+        }
+
+        const OD = [
+            {id:"A-1",ft:"Polypropylene",g:"A",d:5,dk:2.97,f1:636.53,T:42.38,R:0.46,f150:276.25},
+            {id:"A-2",ft:"Polypropylene",g:"A",d:5,dk:2.97,f1:622.17,T:36.82,R:0.41,f150:239.38},
+            {id:"A-3",ft:"Polypropylene",g:"A",d:5,dk:2.97,f1:605.88,T:27.55,R:0.31,f150:181.43},
+            {id:"B-1",ft:"Polypropylene",g:"B",d:7.5,dk:4.45,f1:684.50,T:62.27,R:0.63,f150:404.66},
+            {id:"B-2",ft:"Polypropylene",g:"B",d:7.5,dk:4.45,f1:737.19,T:73.58,R:0.69,f150:479.83},
+            {id:"B-3",ft:"Polypropylene",g:"B",d:7.5,dk:4.45,f1:706.91,T:66.01,R:0.65,f150:432.65},
+            {id:"C-1",ft:"Polypropylene",g:"C",d:10,dk:5.93,f1:724.89,T:83.40,R:0.80,f150:545.70},
+            {id:"C-2",ft:"Polypropylene",g:"C",d:10,dk:5.93,f1:686.76,T:68.74,R:0.69,f150:448.13},
+            {id:"C-3",ft:"Polypropylene",g:"C",d:10,dk:5.93,f1:748.02,T:98.77,R:0.91,f150:640.68},
+            {id:"D-1",ft:"Polypropylene",g:"D",d:14,dk:8.31,f1:807.82,T:106.09,R:0.79,f150:772.47},
+            {id:"E-1",ft:"Steel",g:"E",d:50,dk:29.66,f1:805.39,T:136.87,R:0.77,f150:583.18},
+            {id:"E-2",ft:"Steel",g:"E",d:50,dk:29.66,f1:683.31,T:101.64,R:0.67,f150:417.16},
+            {id:"E-3",ft:"Steel",g:"E",d:50,dk:29.66,f1:793.25,T:156.68,R:0.89,f150:650.72},
+            {id:"E-4",ft:"Steel",g:"E",d:50,dk:29.66,f1:849.85,T:110.34,R:0.59,f150:459.51},
+            {id:"F-1",ft:"Steel",g:"F",d:65,dk:38.57,f1:605.44,T:74.18,R:0.55,f150:309.55},
+        ];
+
+        function getStats(data) {
+            const groups = {};
+            data.forEach(d => {
+                if (!groups[d.g]) groups[d.g] = {items:[],ft:d.ft,d:d.d,dk:d.dk};
+                groups[d.g].items.push(d);
+            });
+            const stats = {};
+            for (const [g,info] of Object.entries(groups)) {
+                const it = info.items, n = it.length;
+                const m = a => a.reduce((x,y)=>x+y,0)/n;
+                const s = a => { const mu=m(a); return n<2 ? mu*0.08 : Math.sqrt(a.reduce((x,v)=>x+(v-mu)**2,0)/(n-1)); };
+                stats[g] = {ft:info.ft,d:info.d,dk:info.dk,n,
+                    f1:{m:m(it.map(i=>i.f1)),s:s(it.map(i=>i.f1))},
+                    T:{m:m(it.map(i=>i.T)),s:s(it.map(i=>i.T))},
+                    R:{m:m(it.map(i=>i.R)),s:s(it.map(i=>i.R))},
+                    f150:{m:m(it.map(i=>i.f150)),s:s(it.map(i=>i.f150))}};
+            }
+            return stats;
+        }
+
+        function genSyn(seed) {
+            const rng = mulberry32(seed);
+            const st = getStats(OD);
+            const alloc = {A:3,B:3,C:4,D:2,E:5,F:3};
+            const syn = [];
+            let idx = 1;
+            for (const g of Object.keys(st)) {
+                const s = st[g];
+                for (let i=0; i<(alloc[g]||2); i++) {
+                    const f1 = genTN(s.f1.m, s.f1.s, s.f1.m*0.75, s.f1.m*1.25, rng);
+                    const R = genTN(s.R.m, s.R.s, Math.max(0.1,s.R.m*0.6), Math.min(1.2,s.R.m*1.4), rng);
+                    const f150b = f1*R + genTN(0, s.f150.s*0.3, -s.f150.s, s.f150.s, rng);
+                    const f150 = Math.max(50, f150b);
+                    const T = genTN(s.T.m, s.T.s, s.T.m*0.6, s.T.m*1.4, rng);
+                    const E = genTN(s.ft==="Steel"?32000:28000, 2500, 22000, 42000, rng);
+                    const f1M = f1*0.00689476;
+                    syn.push({
+                        id:`SYN-${String(idx).padStart(2,'0')}`, g, ft:s.ft, d:s.d, dk:s.dk,
+                        f1:+f1.toFixed(2), f1M:+f1M.toFixed(3), f150:+f150.toFixed(2), f150M:+(f150*0.00689476).toFixed(3),
+                        T:+T.toFixed(2), TM:+(T*0.175127).toFixed(2), R:+R.toFixed(3),
+                        E:+E.toFixed(0), ecr:+(f1M/E).toFixed(6), mu:+(R>0.7?0.02:R>0.4?0.012:0.008).toFixed(4), eta:+R.toFixed(3)
+                    });
+                    idx++;
+                }
+            }
+            return syn;
+        }
+
+        function dlCSV(data, fn) {
+            const h = ["ID","Group","Fiber_Type","Dosage_lb_yd3","Dosage_kg_m3","f1_psi","f1_MPa","f150_psi","f150_MPa","T150_psi_in","T150_kPa_mm","Re3","E_MPa","epsilon_cr","mu_epsilon","eta","b_in","d_in","L_in"];
+            const rows = data.map(d=>[d.id,d.g,d.ft,d.d,d.dk,d.f1,d.f1M,d.f150,d.f150M,d.T,d.TM,d.R,d.E,d.ecr,d.mu,d.eta,6,6,18].join(","));
+            const blob = new Blob([h.join(",")+"\n"+rows.join("\n")], {type:"text/csv"});
+            const a = document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=fn; a.click();
+        }
+
+        function App() {
+            const [seed, setSeed] = useState(42);
+            const [showOrig, setShowOrig] = useState(false);
+            const syn = useMemo(()=>genSyn(seed),[seed]);
+            const st = useMemo(()=>getStats(OD),[]);
+
+            return (
+                <div className="min-h-screen bg-gray-50 p-3">
+                    <div className="max-w-full mx-auto">
+                        {/* Header */}
+                        <div className="bg-white rounded-lg shadow border p-4 mb-3">
+                            <h1 className="text-lg font-bold text-gray-900">ASTM C1609 — 20 Synthetic FRC Properties</h1>
+                            <p className="text-xs text-gray-500 mb-2">Generated from ASU pool data group statistics (truncated normal, correlated sampling)</p>
+                            <div className="flex flex-wrap items-center gap-3">
+                                <label className="text-xs font-medium">Seed:</label>
+                                <input type="number" value={seed} onChange={e=>setSeed(+e.target.value||0)} className="w-20 border rounded px-2 py-1 text-xs"/>
+                                <button onClick={()=>setSeed(Math.floor(Math.random()*10000))} className="bg-blue-600 text-white text-xs px-3 py-1 rounded hover:bg-blue-700">Randomize</button>
+                                <button onClick={()=>dlCSV(syn,`Synthetic_FRC_20_seed${seed}.csv`)} className="bg-green-600 text-white text-xs px-3 py-1 rounded hover:bg-green-700">⬇ Download 20 Synthetic CSV</button>
+                                <button onClick={()=>{
+                                    const comb = [...OD.map(d=>({id:d.id,g:d.g,ft:d.ft,d:d.d,dk:d.dk,f1:d.f1,f1M:+(d.f1*0.00689476).toFixed(3),f150:d.f150,f150M:+(d.f150*0.00689476).toFixed(3),T:d.T,TM:+(d.T*0.175127).toFixed(2),R:d.R,E:d.ft==="Steel"?32000:28000,ecr:+(d.f1*0.00689476/(d.ft==="Steel"?32000:28000)).toFixed(6),mu:+(d.R>0.7?0.02:d.R>0.4?0.012:0.008).toFixed(4),eta:+d.R.toFixed(3)})),...syn];
+                                    dlCSV(comb,`Combined_FRC_${OD.length+20}_seed${seed}.csv`);
+                                }} className="bg-purple-600 text-white text-xs px-3 py-1 rounded hover:bg-purple-700">⬇ Combined ({OD.length}+20)</button>
+                                <label className="flex items-center gap-1 text-xs ml-auto"><input type="checkbox" checked={showOrig} onChange={()=>setShowOrig(!showOrig)}/> Show Original</label>
+                            </div>
+                        </div>
+
+                        {/* Group Statistics */}
+                        <div className="bg-white rounded-lg shadow border p-3 mb-3">
+                            <h2 className="text-xs font-bold text-gray-700 mb-1">Source Group Statistics</h2>
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-xs"><thead><tr className="bg-gray-100">
+                                    <th className="px-2 py-1 text-left">Grp</th><th className="px-2 py-1">Fiber</th><th className="px-2 py-1 text-right">Dosage</th><th className="px-2 py-1 text-right">n</th>
+                                    <th className="px-2 py-1 text-right">f₁ μ</th><th className="px-2 py-1 text-right">f₁ σ</th><th className="px-2 py-1 text-right">T₁₅₀ μ</th><th className="px-2 py-1 text-right">T₁₅₀ σ</th>
+                                    <th className="px-2 py-1 text-right">Re,3 μ</th><th className="px-2 py-1 text-right">Re,3 σ</th><th className="px-2 py-1 text-right">f₁₅₀ μ</th><th className="px-2 py-1 text-right">f₁₅₀ σ</th>
+                                    <th className="px-2 py-1 text-right text-blue-600">#Syn</th>
+                                </tr></thead><tbody>
+                                    {Object.entries(st).map(([g,s])=><tr key={g} className="border-t hover:bg-gray-50">
+                                        <td className="px-2 py-1 font-bold">{g}</td><td className="px-2 py-1">{s.ft}</td><td className="px-2 py-1 text-right">{s.d}</td><td className="px-2 py-1 text-right">{s.n}</td>
+                                        <td className="px-2 py-1 text-right">{s.f1.m.toFixed(1)}</td><td className="px-2 py-1 text-right">{s.f1.s.toFixed(1)}</td>
+                                        <td className="px-2 py-1 text-right">{s.T.m.toFixed(2)}</td><td className="px-2 py-1 text-right">{s.T.s.toFixed(2)}</td>
+                                        <td className="px-2 py-1 text-right">{s.R.m.toFixed(3)}</td><td className="px-2 py-1 text-right">{s.R.s.toFixed(3)}</td>
+                                        <td className="px-2 py-1 text-right">{s.f150.m.toFixed(1)}</td><td className="px-2 py-1 text-right">{s.f150.s.toFixed(1)}</td>
+                                        <td className="px-2 py-1 text-right font-bold text-blue-600">{{A:3,B:3,C:4,D:2,E:5,F:3}[g]}</td>
+                                    </tr>)}
+                                </tbody></table>
+                            </div>
+                        </div>
+
+                        {/* Original Data */}
+                        {showOrig && <div className="bg-yellow-50 rounded-lg shadow border border-yellow-200 p-3 mb-3">
+                            <h2 className="text-xs font-bold text-yellow-800 mb-1">Original Data ({OD.length})</h2>
+                            <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr className="bg-yellow-100">
+                                <th className="px-2 py-1">ID</th><th className="px-2 py-1">Grp</th><th className="px-2 py-1">Fiber</th><th className="px-2 py-1 text-right">Dosage</th>
+                                <th className="px-2 py-1 text-right">f₁ (psi)</th><th className="px-2 py-1 text-right">T₁₅₀</th><th className="px-2 py-1 text-right">Re,3</th><th className="px-2 py-1 text-right">f₁₅₀ (psi)</th>
+                            </tr></thead><tbody>
+                                {OD.map(d=><tr key={d.id} className="border-t"><td className="px-2 py-1 font-mono">{d.id}</td><td className="px-2 py-1">{d.g}</td><td className="px-2 py-1">{d.ft}</td>
+                                    <td className="px-2 py-1 text-right">{d.d}</td><td className="px-2 py-1 text-right">{d.f1}</td><td className="px-2 py-1 text-right">{d.T}</td>
+                                    <td className="px-2 py-1 text-right">{d.R}</td><td className="px-2 py-1 text-right">{d.f150}</td></tr>)}
+                            </tbody></table></div>
+                        </div>}
+
+                        {/* Synthetic Data */}
+                        <div className="bg-white rounded-lg shadow border p-3">
+                            <h2 className="text-xs font-bold text-gray-700 mb-1">20 Synthetic FRC Properties (seed={seed})</h2>
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-xs"><thead><tr className="bg-blue-50">
+                                    <th className="px-1.5 py-1 text-left">ID</th><th className="px-1.5 py-1">Grp</th><th className="px-1.5 py-1">Fiber</th>
+                                    <th className="px-1.5 py-1 text-right">Dosage<br/>(lb/yd³)</th><th className="px-1.5 py-1 text-right">Dosage<br/>(kg/m³)</th>
+                                    <th className="px-1.5 py-1 text-right" style={{backgroundColor:'#fffbeb'}}>f₁<br/>(psi)</th><th className="px-1.5 py-1 text-right" style={{backgroundColor:'#fffbeb'}}>f₁<br/>(MPa)</th>
+                                    <th className="px-1.5 py-1 text-right" style={{backgroundColor:'#f0fdf4'}}>f₁₅₀<br/>(psi)</th><th className="px-1.5 py-1 text-right" style={{backgroundColor:'#f0fdf4'}}>f₁₅₀<br/>(MPa)</th>
+                                    <th className="px-1.5 py-1 text-right" style={{backgroundColor:'#faf5ff'}}>T₁₅₀<br/>(psi·in)</th><th className="px-1.5 py-1 text-right" style={{backgroundColor:'#faf5ff'}}>T₁₅₀<br/>(kPa·mm)</th>
+                                    <th className="px-1.5 py-1 text-right" style={{backgroundColor:'#fff7ed'}}>Re,3</th>
+                                    <th className="px-1.5 py-1 text-right">E (MPa)</th><th className="px-1.5 py-1 text-right">ε_cr</th>
+                                    <th className="px-1.5 py-1 text-right">μ_ε</th><th className="px-1.5 py-1 text-right">η</th>
+                                </tr></thead><tbody>
+                                    {syn.map((d,i)=>{
+                                        const nw = i>0 && syn[i-1].g!==d.g;
+                                        return <tr key={d.id} className={"border-t hover:bg-blue-50 " + (nw?"border-t-2 border-gray-400":"")}>
+                                            <td className="px-1.5 py-1 font-mono font-bold text-blue-700">{d.id}</td>
+                                            <td className="px-1.5 py-1 font-bold text-center">{d.g}</td><td className="px-1.5 py-1">{d.ft}</td>
+                                            <td className="px-1.5 py-1 text-right">{d.d}</td><td className="px-1.5 py-1 text-right">{d.dk}</td>
+                                            <td className="px-1.5 py-1 text-right font-medium" style={{backgroundColor:'#fffbeb'}}>{d.f1}</td><td className="px-1.5 py-1 text-right" style={{backgroundColor:'#fffbeb'}}>{d.f1M}</td>
+                                            <td className="px-1.5 py-1 text-right font-medium" style={{backgroundColor:'#f0fdf4'}}>{d.f150}</td><td className="px-1.5 py-1 text-right" style={{backgroundColor:'#f0fdf4'}}>{d.f150M}</td>
+                                            <td className="px-1.5 py-1 text-right font-medium" style={{backgroundColor:'#faf5ff'}}>{d.T}</td><td className="px-1.5 py-1 text-right" style={{backgroundColor:'#faf5ff'}}>{d.TM}</td>
+                                            <td className="px-1.5 py-1 text-right font-medium" style={{backgroundColor:'#fff7ed'}}>{d.R}</td>
+                                            <td className="px-1.5 py-1 text-right">{d.E}</td><td className="px-1.5 py-1 text-right font-mono">{d.ecr}</td>
+                                            <td className="px-1.5 py-1 text-right font-mono">{d.mu}</td><td className="px-1.5 py-1 text-right">{d.eta}</td>
+                                        </tr>;
+                                    })}
+                                </tbody></table>
+                            </div>
+                            <p className="text-xs text-gray-400 mt-2">Method: Truncated normal with correlated sampling per group. f₁₅₀ = f₁×Re,3 + noise. E estimated by fiber type. ε_cr = f₁(MPa)/E. Beam: 6×6×18 in. | ASU Structural Engineering Lab</p>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        ReactDOM.render(<App />, document.getElementById('root'));
+    </script>
+</body>
+</html>
